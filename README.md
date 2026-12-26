@@ -24,7 +24,7 @@ downloader-cli download "Night of the Living Dead" --year 1968 --top --dry-run
 Requires **Node.js 22 or newer**. Install directly from GitHub (zero npm dependencies):
 
 ```sh
-npm install -g https://github.com/lazyboy1234/downloader-cli/archive/refs/tags/v1.0.0.tar.gz
+npm install -g https://github.com/lazyboy1234/downloader-cli/archive/refs/tags/v1.1.0.tar.gz
 downloader-cli doctor
 ```
 

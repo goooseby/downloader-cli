@@ -1,14 +1,28 @@
 {
   "name": "@lazyboy1234/downloader-cli",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency Node.js CLI media downloader and ffprobe inspector for terminal workflows and AI coding agents.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "repository": { "type": "git", "url": "git+https://github.com/lazyboy1234/downloader-cli.git" },
-  "bin": { "downloader-cli": "src/cli.mjs" },
-  "files": ["src", "LICENSE", "README.md", "SKILL.md"],
-  "scripts": { "test": "node --test" },
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lazyboy1234/downloader-cli.git"
+  },
+  "bin": {
+    "downloader-cli": "src/cli.mjs"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md",
+    "SKILL.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
   "keywords": [
     "cli",
     "cli-tool",
