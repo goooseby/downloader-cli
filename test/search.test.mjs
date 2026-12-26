@@ -219,7 +219,15 @@ test('requests are bounded: timeout signal, no redirects, size cap', async () =>
 
   const slow = (_url, init) =>
     new Promise((_, reject) => {
-      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+      const keepAlive = setTimeout(() => {}, 5000);
+      init.signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(keepAlive);
+          reject(init.signal.reason);
+        },
+        { once: true },
+      );
     });
   await assert.rejects(
     searchMovies('x', { ...OPTS, request: mockRequest(slow, slow), timeoutMs: 20 }),
