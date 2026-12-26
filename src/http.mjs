@@ -1,8 +1,8 @@
 // Direct HTTP/HTTPS download engine. Node 22+, ESM, no dependencies.
 //
 // Contract:
-//   downloadHttp(url, { dir, name?, signal?, onProgress?, retries?, timeoutMs? })
-//     -> Promise<{ path, bytes }>
+//   downloadHttp(url, { dir, name?, sha256?, signal?, onProgress?, retries?, timeoutMs? })
+//     -> Promise<{ path, bytes, sha256? }>
 //
 // - url: http: or https: only. URLs carrying a username or password are rejected.
 // - dir: absolute folder. Created (recursively) if missing.
@@ -17,6 +17,9 @@
 //   saved from the first response. With no validator the partial data is discarded and the
 //   download restarts, so a changed resource can never be spliced into an old one.
 // - Network drops mid-transfer are retried (default 3 times) and resume where they stopped.
+// - sha256: optional expected SHA-256 hex digest. The finished file is hashed before it is
+//   moved into place; a mismatch rejects and removes the partial data. On success the
+//   actual digest is returned as sha256.
 
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -180,6 +183,44 @@ export function validateName(name) {
   const safe = sanitizeFilename(name);
   if (!safe) throw codedError(`Unsafe file name: ${JSON.stringify(name)}`, 'EUNSAFENAME', TypeError);
   return safe;
+}
+
+export function validateSha256(value) {
+  if (value == null) return undefined;
+  const digest = String(value).trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(digest)) {
+    throw codedError('--sha256 must be a 64 character hex digest', 'ESHA256', TypeError);
+  }
+  return digest;
+}
+
+async function hashFile(filePath) {
+  const hash = createHash('sha256');
+  const file = await open(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(64 * 1024);
+    for (;;) {
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
+      if (!bytesRead) break;
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
+  }
+  return hash.digest('hex');
+}
+
+async function verifySha256(ctx) {
+  if (!ctx.sha256) return undefined;
+  const actual = await hashFile(ctx.files.part);
+  if (actual !== ctx.sha256) {
+    await removeQuietly(ctx.files.part, ctx.files.meta);
+    throw codedError(
+      `SHA-256 mismatch: expected ${ctx.sha256}, got ${actual}`,
+      'ESHA256MISMATCH',
+    );
+  }
+  return actual;
 }
 
 function validateDir(dir) {
@@ -375,7 +416,10 @@ async function attempt(ctx) {
     const serverTotal = unsatisfied ? Number(unsatisfied[1]) : meta.total;
     if (meta.total != null && offset === meta.total && serverTotal === offset) {
       onProgress?.({ received: offset, total: offset });
-      return { path: await finalize(dir, meta.name, files.part), bytes: offset };
+      const sha256 = await verifySha256(ctx);
+      const result = { path: await finalize(dir, meta.name, files.part), bytes: offset };
+      if (sha256) result.sha256 = sha256;
+      return result;
     }
     await removeQuietly(files.part, files.meta);
     return RESTART;
@@ -441,9 +485,12 @@ async function receive(ctx, res, offset, total, resolvedName) {
     await removeQuietly(files.part, files.meta);
     throw codedError(`Server sent ${onDisk} bytes, expected ${total}`, 'ELENGTH');
   }
+  const sha256 = await verifySha256(ctx);
   const finalPath = await finalize(dir, resolvedName, files.part);
   await removeQuietly(files.meta);
-  return { path: finalPath, bytes: total ?? Math.max(received, onDisk) };
+  const result = { path: finalPath, bytes: total ?? Math.max(received, onDisk) };
+  if (sha256) result.sha256 = sha256;
+  return result;
 }
 
 function isRetriable(err) {
@@ -458,6 +505,7 @@ export async function downloadHttp(url, options = {}) {
   const {
     dir: rawDir,
     name: rawName,
+    sha256: rawSha256,
     signal,
     onProgress,
     retries = DEFAULT_RETRIES,
@@ -466,6 +514,7 @@ export async function downloadHttp(url, options = {}) {
   const parsedUrl = parseDownloadUrl(url);
   const dir = validateDir(rawDir);
   const name = validateName(rawName);
+  const sha256 = validateSha256(rawSha256);
   if (onProgress != null && typeof onProgress !== 'function') {
     throw new TypeError('onProgress must be a function');
   }
@@ -474,7 +523,7 @@ export async function downloadHttp(url, options = {}) {
   await mkdir(dir, { recursive: true });
   const files = stateFiles(dir, parsedUrl, name);
   await acquireLock(files.lock);
-  const ctx = { url: parsedUrl, dir, files, name, signal, onProgress, timeoutMs };
+  const ctx = { url: parsedUrl, dir, files, name, sha256, signal, onProgress, timeoutMs };
   try {
     let failures = 0;
     let highWater = 0;

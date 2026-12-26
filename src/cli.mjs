@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { searchMovies, sanitize, parseQuery, normTitle } from './search.mjs';
-import { parseDownloadUrl, validateName } from './http.mjs';
+import { parseDownloadUrl, validateName, validateSha256 } from './http.mjs';
 import { infoHash } from './torrent.mjs';
 import { available, inspect } from './media.mjs';
 import { createJob, status, list, run, pauseJob, forget, safeError } from './jobs.mjs';
@@ -29,6 +29,7 @@ const help = `downloader-cli ${version}   Search, download and inspect media
   -d, --dir PATH             Save under this folder (default ~/Downloads)
   -n, --name FILE            Name a direct HTTP download
   -b, --background           Start a detached job and return its ID
+      --sha256 HEX           Verify a direct HTTP download against this SHA-256 digest
       --dry-run              Preview the selected result without downloading
       --json                 Emit a single JSON value for an agent or script
   -h, --help                 Show help
@@ -51,6 +52,7 @@ const flags = {
   pick: string('p'),
   top: bool(),
   background: bool('b'),
+  sha256: { type: 'string' },
   'dry-run': bool(),
   json: bool(),
   help: bool('h'),
@@ -143,6 +145,7 @@ async function main() {
   if (!['search', 'download', 'get', 'add', 'resume'].includes(command))
     throw new Error('Unknown command. See downloader-cli --help');
   if (o.top && o.pick !== undefined) throw new Error('Use either --top or --pick');
+  const sha256 = validateSha256(o.sha256);
   const rank = number(o.pick, 1);
   const limit = number(o.limit, Math.max(10, rank));
   if (rank > limit) throw new Error('--pick exceeds --limit');
@@ -185,6 +188,8 @@ async function main() {
     }
     if (source.hash && o.name !== undefined)
       throw new Error('--name is only available for direct links');
+    if (sha256 && !source.url)
+      throw new Error('--sha256 is only available for direct HTTP downloads');
     if (o['dry-run']) {
       const { url, ...preview } = source;
       return emit(
@@ -194,7 +199,7 @@ async function main() {
     }
     if (source.hash && !available('aria2c'))
       throw new Error('Install aria2 for movie and magnet downloads');
-    id = createJob(source, dir, o.name);
+    id = createJob(source, dir, o.name, sha256);
   }
   const interactive = !json && !o.background && process.stderr.isTTY;
   if (interactive) process.stderr.write('Job ' + id + '   Ctrl+C to pause\n');

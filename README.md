@@ -86,7 +86,7 @@ downloader-cli resume JOB_ID --background
 downloader-cli forget JOB_ID
 ```
 
-Replace the example URL and `JOB_ID` with your own. Press Ctrl+C during a foreground transfer to pause it. HTTP resume uses a server validator and byte ranges. If a safe resume is unavailable, the transfer restarts. Existing files are preserved. `forget` removes only the inactive job record.
+Replace the example URL and `JOB_ID` with your own. Press Ctrl+C during a foreground transfer to pause it. HTTP resume uses a server validator and byte ranges. If a safe resume is unavailable, the transfer restarts. Existing files are preserved. `forget` removes only the inactive job record. Add `--sha256 HEX` to a direct HTTP download to verify the finished file against an expected SHA-256 digest; the completed job then includes `sha256` in its `--json` output, and a mismatch fails with exit code 1.
 
 ### Storage and network behavior
 

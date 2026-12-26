@@ -66,7 +66,7 @@ export function list() {
     .sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
-export function createJob(source, dir, name) {
+export function createJob(source, dir, name, sha256) {
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const id = randomUUID().replaceAll('-', '').slice(0, 12);
   const target = source.hash ? join(dir, 'download-' + id) : dir;
@@ -75,6 +75,7 @@ export function createJob(source, dir, name) {
     ...source,
     dir: target,
     name,
+    ...(sha256 ? { sha256 } : {}),
     received: 0,
     total: source.size || null,
     status: 'queued',
@@ -140,7 +141,7 @@ export async function run(id, { onUpdate, background } = {}) {
       save(job);
       onUpdate?.(visible(job));
     };
-    const options = { dir: job.dir, name: job.name, signal: controller.signal, onProgress };
+    const options = { dir: job.dir, name: job.name, sha256: job.sha256, signal: controller.signal, onProgress };
     const result = job.hash
       ? await downloadTorrent(job.hash, options)
       : await downloadHttp(job.url, options);

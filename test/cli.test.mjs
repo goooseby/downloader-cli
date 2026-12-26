@@ -304,6 +304,27 @@ describe('downloader-cli end to end', () => {
     await assert.rejects(stat(path.join(dir, 'missing.bin')), { code: 'ENOENT' });
   });
 
+  test('download --sha256 verifies the file and reports sha256 in --json', async () => {
+    const digest = sha256(FAST_BODY);
+    const job = await runJson(
+      ['download', `${base}/fast.bin`, '--dir', dir, '--sha256', digest, '--json'],
+      { home },
+    );
+    assert.equal(job.status, 'completed');
+    assert.equal(job.sha256, digest);
+  });
+
+  test('download --sha256 mismatch exits 1 with a clean error and no file', async () => {
+    const wrong = sha256(Buffer.from('other'));
+    const r = await runCli(
+      ['download', `${base}/fast.bin`, '--dir', dir, '--sha256', wrong, '--json'],
+      { home },
+    );
+    assert.equal(r.code, 1, `expected exit 1\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stderr, /SHA-256 mismatch/);
+    assert.deepEqual(await readdir(dir), []);
+  });
+
   test('add --background, status, pause, status, resume finishes the same file with a Range request', async () => {
     const url = `${base}/slow.bin`;
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -502,6 +502,36 @@ describe('interruptions', () => {
     const result = await downloadHttp(url, { dir: await tmpDir() });
     assert.deepEqual(await readFile(result.path), body);
     assert.equal(calls, 2);
+  });
+});
+
+describe('sha256 verification', () => {
+  test('returns the digest when it matches', async () => {
+    const body = randomBytes(5000);
+    const digest = createHash('sha256').update(body).digest('hex');
+    const url = route('/checksum.bin', (req, res) => sendResource(req, res, body));
+    const dir = await tmpDir();
+    const result = await downloadHttp(url, { dir, sha256: digest.toUpperCase() });
+    assert.equal(result.sha256, digest);
+    assert.deepEqual(await readFile(result.path), body);
+  });
+
+  test('rejects on mismatch and leaves no file behind', async () => {
+    const body = randomBytes(5000);
+    const wrong = createHash('sha256').update('other').digest('hex');
+    const url = route('/checksum-bad.bin', (req, res) => sendResource(req, res, body));
+    const dir = await tmpDir();
+    await assert.rejects(downloadHttp(url, { dir, sha256: wrong }), {
+      code: 'ESHA256MISMATCH',
+    });
+    assert.deepEqual(await listDir(dir), []);
+  });
+
+  test('rejects a malformed digest before any request', async () => {
+    const dir = await tmpDir();
+    await assert.rejects(downloadHttp(`${base}/checksum.bin`, { dir, sha256: 'abc' }), {
+      code: 'ESHA256',
+    });
   });
 });
 
